@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Image ⇄ Base64 / UTF-8 / UTF-16 / DNA</title>
+<style>
+body{
+  background:#020617;
+  color:#e5e7eb;
+  font-family:system-ui,-apple-system,sans-serif;
+  padding:20px;
+}
+.warning{
+  background:#7f1d1d;
+  border:2px solid #ef4444;
+  padding:14px;
+  margin-bottom:12px;
+}
+textarea{
+  width:100%;
+  height:240px;
+  background:#020617;
+  color:#22c55e;
+  font-family:monospace;
+  font-size:12px;
+  padding:10px;
+}
+button,input{
+  margin:4px 0;
+  padding:8px 12px;
+}
+canvas{display:none;}
+</style>
+</head>
+<body>
+
+<h1>🧬 Image ⇄ Base64 / UTF / DNA Converter</h1>
+
+<div class="warning">
+<b>WARNING</b><br>
+If you don't use it in a Wi-Fi environment, the browser will explode.<br>
+와이파이 환경에서 사용하지 않으면 브라우저가 터집니다.
+</div>
+
+<input type="file" accept="image/*" id="imgInput"><br>
+
+<!-- Encode -->
+<button onclick="imgToBase64()">Image → Base64</button>
+<button onclick="imgToUTF('utf-8')">Image → UTF-8</button>
+<button onclick="imgToUTF('utf-16')">Image → UTF-16</button>
+<button onclick="imgToDNA()">Image → DNA</button>
+
+<hr>
+
+<!-- Decode -->
+<button onclick="base64ToImage()">Base64 → Image</button>
+<button onclick="utfToImage()">UTF → Image</button>
+<button onclick="dnaToImage()">DNA → Image</button>
+<button onclick="copyOutput()">Copy</button>
+
+<canvas id="canvas"></canvas>
+<textarea id="output" placeholder="Encoded data here"></textarea>
+
+<script>
+const dnaMap = { "00":"A","01":"C","10":"G","11":"T" };
+const binMap = { "A":"00","C":"01","G":"10","T":"11" };
+
+let imgW=0, imgH=0;
+
+function loadImage(cb){
+  const f=document.getElementById("imgInput").files[0];
+  if(!f){alert("Select image");return;}
+  const i=new Image();
+  i.onload=()=>cb(i);
+  i.src=URL.createObjectURL(f);
+}
+
+/* ---------- Base64 ---------- */
+function imgToBase64(){
+  loadImage(img=>{
+    const c=canvas,ctx=c.getContext("2d");
+    c.width=img.width; c.height=img.height;
+    ctx.drawImage(img,0,0);
+    output.value=c.toDataURL();
+  });
+}
+function base64ToImage(){
+  const img=new Image();
+  img.onload=()=>window.open(img.src);
+  img.src=output.value.trim();
+}
+
+/* ---------- UTF-8 / UTF-16 ---------- */
+function imgToUTF(enc){
+  loadImage(img=>{
+    const c=canvas,ctx=c.getContext("2d");
+    c.width=img.width; c.height=img.height;
+    imgW=img.width; imgH=img.height;
+    ctx.drawImage(img,0,0);
+
+    const bytes=ctx.getImageData(0,0,c.width,c.height).data;
+    let encoded;
+
+    if(enc==="utf-8"){
+      encoded=new TextEncoder().encode(String.fromCharCode(...bytes));
+    }else{
+      encoded=new Uint16Array(Array.from(bytes,b=>b));
+    }
+
+    output.value=`${imgW},${imgH}\n${Array.from(encoded).join(",")}`;
+  });
+}
+function utfToImage(){
+  const [meta,dataLine]=output.value.split("\n");
+  const [w,h]=meta.split(",").map(Number);
+  const data=dataLine.split(",").map(Number);
+
+  let bytes;
+  if(data.some(v=>v>255)){
+    bytes=new Uint8ClampedArray(data.flatMap(v=>[v&255,(v>>8)&255]));
+  }else{
+    bytes=new Uint8ClampedArray(data);
+  }
+
+  const imgData=new ImageData(bytes,w,h);
+  canvas.width=w; canvas.height=h;
+  canvas.getContext("2d").putImageData(imgData,0,0);
+  window.open(canvas.toDataURL());
+}
+
+/* ---------- DNA ---------- */
+function imgToDNA(){
+  loadImage(img=>{
+    const c=canvas,ctx=c.getContext("2d");
+    c.width=img.width; c.height=img.height;
+    imgW=img.width; imgH=img.height;
+    ctx.drawImage(img,0,0);
+
+    const d=ctx.getImageData(0,0,c.width,c.height).data;
+    let bin="",dna="";
+
+    for(let i=0;i<d.length;i++){
+      bin+=d[i].toString(2).padStart(8,"0");
+    }
+    for(let i=0;i<bin.length;i+=2){
+      dna+=dnaMap[bin.slice(i,i+2)];
+    }
+    output.value=`${imgW},${imgH}\n${dna}`;
+  });
+}
+function dnaToImage(){
+  const [meta,dnaLine]=output.value.split("\n");
+  const [w,h]=meta.split(",").map(Number);
+
+  let bin="";
+  for(const c of dnaLine.trim()){
+    bin+=binMap[c];
+  }
+
+  const bytes=[];
+  for(let i=0;i<bin.length;i+=8){
+    bytes.push(parseInt(bin.slice(i,i+8),2));
+  }
+
+  const imgData=new ImageData(new Uint8ClampedArray(bytes),w,h);
+  canvas.width=w; canvas.height=h;
+  canvas.getContext("2d").putImageData(imgData,0,0);
+  window.open(canvas.toDataURL());
+}
+
+/* ---------- COPY ---------- */
+function copyOutput(){
+  const t=document.getElementById("output");
+  if(!t.value){
+    alert("복사할 내용이 없습니다.");
+    return;
+  }
+  t.select();
+  t.setSelectionRange(0,999999999);
+  navigator.clipboard.writeText(t.value)
+    .then(()=>alert("복사 완료 ✅"))
+    .catch(()=>alert("복사 실패 ❌ (HTTPS 필요)"));
+}
+</script>
+
+</body>
+</html>
